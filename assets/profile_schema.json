@@ -1,0 +1,127 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ProfileSignals",
+  "description": "Schema for extracted identity signals from a user's social media content",
+  "type": "object",
+  "required": ["username", "platform", "signals", "signal_count"],
+  "properties": {
+    "username": {
+      "type": "string",
+      "description": "The user's handle/nickname on the platform"
+    },
+    "platform": {
+      "type": "string",
+      "description": "Source platform (e.g., reddit, telegram, hackernews, twitter)"
+    },
+    "bio": {
+      "type": "string",
+      "description": "User's bio/about text if available"
+    },
+    "post_count": {
+      "type": "integer",
+      "description": "Total number of posts/comments processed"
+    },
+    "date_range": {
+      "type": "object",
+      "properties": {
+        "first": { "type": "string", "format": "date-time" },
+        "last": { "type": "string", "format": "date-time" }
+      }
+    },
+    "signals": {
+      "type": "object",
+      "properties": {
+        "profession": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Signal" }
+        },
+        "location": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Signal" }
+        },
+        "interests": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Signal" }
+        },
+        "language_patterns": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Signal" }
+        },
+        "demographics": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Signal" }
+        },
+        "incidental": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Signal" }
+        }
+      }
+    },
+    "signal_count": {
+      "type": "integer",
+      "description": "Total number of extracted signals across all categories"
+    },
+    "strongest_signals": {
+      "type": "array",
+      "items": { "type": "string" },
+      "maxItems": 5,
+      "description": "Top most identifying signal descriptions"
+    },
+    "profile_summary": {
+      "type": "string",
+      "description": "Dense 200-400 word biographical summary for embedding"
+    },
+    "embedding": {
+      "type": "array",
+      "items": { "type": "number" },
+      "description": "Vector embedding of the profile summary"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "extraction_model": { "type": "string" },
+        "extraction_timestamp": { "type": "string", "format": "date-time" },
+        "iteration": { "type": "integer" },
+        "merged_from": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of profile IDs this profile was merged from"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "Signal": {
+      "type": "object",
+      "required": ["type", "value", "confidence"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Signal type from the taxonomy (e.g., job_title, city, hobbies)"
+        },
+        "value": {
+          "type": "string",
+          "description": "The extracted signal value"
+        },
+        "evidence": {
+          "type": "string",
+          "description": "Exact quote or reference supporting this signal"
+        },
+        "confidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Extraction confidence level"
+        },
+        "rarity": {
+          "type": "string",
+          "enum": ["very_high", "high", "medium", "low"],
+          "description": "How distinguishing this signal is"
+        },
+        "source": {
+          "type": "string",
+          "description": "Which profile/platform this signal originated from (for merged profiles)"
+        }
+      }
+    }
+  }
+}
