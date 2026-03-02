@@ -283,11 +283,97 @@ def test_step4_rank(output_dir: Path) -> bool:
     return True
 
 
+def test_step3_5_calibrate(output_dir: Path) -> bool:
+    """STEP 3.5: calibrate.py"""
+    banner("STEP 3.5: Calibrate Scores (Swiss Tournament)")
+
+    result = run_script("calibrate.py", [
+        "--verified", str(output_dir / "verified_pairs.jsonl"),
+        "--output", str(output_dir / "calibrated_pairs.jsonl"),
+        "--rounds", "15",
+        "--k-factor", "24.0",
+        "--blend", "0.5",
+    ])
+
+    if result.returncode != 0:
+        raise RuntimeError(f"calibrate.py failed:\n{result.stderr}")
+
+    print(result.stdout)
+
+    with open(output_dir / "calibrated_pairs.jsonl") as f:
+        calibrated = [json.loads(l) for l in f if l.strip()]
+
+    # Verify all pairs have calibrated_probability
+    for pair in calibrated:
+        assert "calibrated_probability" in pair, f"Missing calibrated_probability in pair {pair.get('profile_a')}<->{pair.get('profile_b')}"
+        cp = pair["calibrated_probability"]
+        assert 0.0 <= cp <= 1.0, f"calibrated_probability {cp} out of [0,1] range"
+
+    # Verify ordering: ground truth pairs should still score higher than false positive
+    gt_scores = []
+    fp_scores = []
+    for pair in calibrated:
+        pk = frozenset({pair["profile_a"], pair["profile_b"]})
+        cp = pair["calibrated_probability"]
+        if pk in GROUND_TRUTH:
+            gt_scores.append(cp)
+        else:
+            fp_scores.append(cp)
+
+    if gt_scores and fp_scores:
+        assert min(gt_scores) > max(fp_scores), \
+            f"Ground truth min ({min(gt_scores):.4f}) should exceed false positive max ({max(fp_scores):.4f})"
+
+    print(f"  All {len(calibrated)} pairs have valid calibrated_probability")
+    print(f"  Ordering preserved: GT min={min(gt_scores):.4f} > FP max={max(fp_scores):.4f}")
+    print("  PASSED")
+    return True
+
+
+def test_evaluation(output_dir: Path) -> bool:
+    """EVALUATION: evaluate.py"""
+    banner("EVALUATION: Evaluate Against Ground Truth")
+
+    gt_path = TEST_DIR / "test_ground_truth.jsonl"
+    assert gt_path.exists(), f"Ground truth fixture not found: {gt_path}"
+
+    result = run_script("evaluate.py", [
+        "--ranked", str(output_dir / "ranked_matches.jsonl"),
+        "--ground-truth", str(gt_path),
+        "--profiles", str(output_dir / "profiles.jsonl"),
+        "--target-precision", "0.9",
+        "--output", str(output_dir / "evaluation.json"),
+    ])
+
+    if result.returncode != 0:
+        raise RuntimeError(f"evaluate.py failed:\n{result.stderr}")
+
+    print(result.stdout)
+
+    with open(output_dir / "evaluation.json") as f:
+        evaluation = json.load(f)
+
+    summary = evaluation["summary"]
+    best = summary.get("best_at_target_precision")
+
+    assert best is not None, "No threshold achieves target precision 0.9"
+    assert best["precision"] >= 0.9, f"Precision {best['precision']} < 0.9"
+    assert best["recall"] == 1.0, f"Recall {best['recall']} != 1.0 (missed ground truth pairs)"
+    assert best["fp"] == 0, f"False positives: {best['fp']} (expected 0)"
+
+    print(f"  Precision: {best['precision']:.4f}")
+    print(f"  Recall:    {best['recall']:.4f}")
+    print(f"  Threshold: {best['threshold']:.4f}")
+    print("  PASSED")
+    return True
+
+
 def main():
     banner("OSINT Profiler — End-to-End Test")
     print("  This simulates what Claude Code does when running the skill.")
     print("  Steps 1 and 3 are mocked (Claude does them natively).")
     print("  Steps 0, 2, and 4 run the actual Python scripts.")
+    print("  Steps 3.5 (calibrate) and evaluation are also tested.")
 
     with tempfile.TemporaryDirectory(prefix="osint_test_") as tmpdir:
         output_dir = Path(tmpdir)
@@ -298,7 +384,9 @@ def main():
             ("STEP 1: Extract (mock)", lambda: test_step1_extract_mock(output_dir)),
             ("STEP 2: Embed + Search", lambda: test_step2_embed_search(output_dir)),
             ("STEP 3: Reason (mock)", lambda: test_step3_reason_mock(output_dir)),
+            ("STEP 3.5: Calibrate", lambda: test_step3_5_calibrate(output_dir)),
             ("STEP 4: Rank", lambda: test_step4_rank(output_dir)),
+            ("EVALUATION", lambda: test_evaluation(output_dir)),
         ]:
             try:
                 results[name] = test_fn()

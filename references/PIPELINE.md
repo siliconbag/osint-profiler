@@ -47,8 +47,15 @@ Detailed technical reference for the OSINT Profiler ESRC pipeline.
               └────────────────────────┬────────────────────────┘
                                        │
                     ┌──────────────────▼──────────────────┐
-                    │             CALIBRATE                │
-                    │  multi-marker ranking                │
+                    │    CALIBRATE (optional, Step 3.5)    │
+                    │  Swiss Tournament Elo calibration    │
+                    │  normalizes LLM confidence scores    │
+                    │  → calibrated_probability            │
+                    └──────────────────┬──────────────────┘
+                                       │
+                    ┌──────────────────▼──────────────────┐
+                    │               RANK                   │
+                    │  multi-marker composite scoring      │
                     │  confidence thresholding             │
                     │  → confirmed matches                 │
                     └──────────────────┬──────────────────┘
@@ -169,6 +176,56 @@ When merging matched profiles:
 3. For contradictory signals with different confidence, keep higher confidence; flag if both high
 4. Recalculate profile summary with merged signals
 5. Re-embed the merged summary
+
+## Calibration (Step 3.5)
+
+Swiss Tournament Elo calibration normalizes raw LLM probabilities through pairwise competition.
+
+### Algorithm
+
+1. Each verified pair starts at Elo rating 1500
+2. Over N rounds, adjacent-rated pairs compete (Swiss pairing)
+3. Winner determined by higher `probability`; tie-break by marker count
+4. Elo update: `expected = 1/(1+10^((Rb-Ra)/400))`, `update = Ra + K*(actual-expected)`
+5. Final: `calibrated = blend × original + (1-blend) × sigmoid(elo-1500)`
+
+### Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `rounds` | 15 | Tournament rounds (more = more stable) |
+| `k_factor` | 24.0 | Elo volatility (higher = faster convergence) |
+| `blend` | 0.5 | Weight for original probability in final score |
+
+### When to Use
+
+- 10+ candidate pairs with inconsistent LLM confidence scaling
+- Large datasets where relative ranking matters more than absolute scores
+- When comparing results across different LLM models or prompt versions
+
+## Evaluation Metrics
+
+When ground truth is available, `evaluate.py` computes formal quality metrics.
+
+### EvalPoint Fields
+
+| Field | Description |
+|-------|-------------|
+| `precision` | TP / (TP + FP) — fraction of accepted pairs that are correct |
+| `recall` | TP / (TP + FN) — fraction of ground truth pairs found |
+| `tpr` | True Positive Rate = recall |
+| `fmr` | False Match Rate = FP / (FP + TN) |
+| `fpir` | False Positive Identification Rate = FP / total_non_match_pairs |
+| `threshold` | Composite score threshold used for this evaluation point |
+
+### Interpreting Results
+
+- **High precision, low recall**: pipeline is conservative — finds fewer matches but they're correct
+- **High recall, low precision**: pipeline is permissive — finds most matches but includes false positives
+- **best_at_target_precision**: the threshold that maximizes recall while maintaining target precision
+- **FPIR** is the key biometric rate from the ESRC paper — measures false alarm rate per non-matching pair
+
+---
 
 ## Output Interpretation
 

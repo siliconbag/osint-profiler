@@ -108,7 +108,7 @@ def compute_composite_score(pair: dict) -> dict:
     """Compute the composite ranking score for a verified pair."""
     matching_markers = pair.get("matching_markers", [])
     contradictions = pair.get("contradictions", [])
-    llm_probability = pair.get("probability", 0.5)
+    llm_probability = pair.get("calibrated_probability", pair.get("probability", 0.5))
 
     # Component 1: Cross-category marker count (normalized to 0-1)
     cross_categories = count_cross_categories(matching_markers)

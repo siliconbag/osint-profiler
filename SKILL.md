@@ -193,6 +193,35 @@ Write results to `{RESULTS_DIR}/verified_pairs.jsonl`:
 
 ---
 
+## STEP 3.5: Calibrate Scores (optional)
+
+When you have 10+ verified pairs with variable LLM confidence scores, run Swiss Tournament
+calibration to normalize probabilities through Elo-based pairwise ranking:
+
+```bash
+python {SKILL_DIR}/scripts/calibrate.py \
+  --verified {RESULTS_DIR}/verified_pairs.jsonl \
+  --output {RESULTS_DIR}/calibrated_pairs.jsonl \
+  --rounds 15 \
+  --k-factor 24.0 \
+  --blend 0.5
+```
+
+This adds a `calibrated_probability` field to each pair. The ranking script (Step 4)
+automatically uses `calibrated_probability` when available, falling back to `probability`.
+
+**When to use**: datasets with 10+ candidate pairs where LLM confidence scores are
+inconsistently scaled (e.g., one pair at 0.85 and another at 0.92 when they should be closer).
+
+**When to skip**: small datasets (< 5 pairs) or when LLM confidence is already well-calibrated.
+
+Parameters:
+- `--rounds`: tournament rounds (default 15, more rounds = more stable rankings)
+- `--k-factor`: Elo volatility (default 24.0, higher = faster convergence, less stable)
+- `--blend`: weight for original probability in final score (default 0.5 = equal blend)
+
+---
+
 ## STEP 4: Rank Matches
 
 Run the ranking script:
@@ -213,6 +242,31 @@ Read the output and report to the user:
 - Total confirmed matches
 - Top matches by score
 - Connected clusters from the graph
+
+---
+
+## Evaluation (optional, when ground truth available)
+
+When ground truth is available, run formal evaluation to measure pipeline quality:
+
+```bash
+python {SKILL_DIR}/scripts/evaluate.py \
+  --ranked {RESULTS_DIR}/ranked_matches.jsonl \
+  --ground-truth {GROUND_TRUTH_FILE} \
+  --profiles {RESULTS_DIR}/profiles.jsonl \
+  --target-precision 0.9 \
+  --output {RESULTS_DIR}/evaluation.json
+```
+
+Ground truth format: JSONL with `{"profile_a": "user1", "profile_b": "user2"}` per line.
+
+Output includes:
+- **Precision-recall curve** across threshold sweep
+- **Best operating point** at target precision
+- **Per-pair breakdown** showing score and ground truth status
+- **Biometric rates**: TPR, FMR (False Match Rate), FPIR (False Positive Identification Rate)
+
+Use to compare different parameter settings, validate prompt changes, or report quality metrics.
 
 ---
 
